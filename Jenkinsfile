@@ -1,5 +1,6 @@
 pipeline {
-    agent any
+    // Class lab: build on this Jenkins server itself. No separate agents.
+    agent { label 'built-in' }
     options { timestamps(); disableConcurrentBuilds(); skipDefaultCheckout(true) }
 
     environment {

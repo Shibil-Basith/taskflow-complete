@@ -109,20 +109,18 @@ def test_init_is_idempotent_and_data_survives_new_app(tmp_path, monkeypatch):
         db.engine.dispose()
 
 
-def test_rds_password_and_ssl(monkeypatch):
+def test_rds_password_and_no_ssl(monkeypatch):
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.delenv("DB_USER", raising=False)
     monkeypatch.setenv("DB_PASSWORD", "a@b/c:#%?")
-    monkeypatch.setenv("DB_SSL_CA", "/certs/global-bundle.pem")
     url, options = database_settings()
     assert url.password == "a@b/c:#%?"
     assert url.username == "admin"
     assert url.drivername == "mysql+pymysql"
     assert url.port == 3306
     assert url.query["charset"] == "utf8mb4"
-    assert options["connect_args"]["ssl_verify_cert"] is True
-    assert options["connect_args"]["ssl_verify_identity"] is True
-    assert options["connect_args"]["ssl_ca"] == "/certs/global-bundle.pem"
+    assert options["connect_args"]["ssl_disabled"] is True
+    assert "ssl_ca" not in options["connect_args"]
 
 
 def test_database_url_takes_priority(monkeypatch):
@@ -132,4 +130,20 @@ def test_database_url_takes_priority(monkeypatch):
     assert url.host == "db"
     assert url.port == 3307
     assert url.database == "tasks"
-    assert options["connect_args"]["ssl_verify_identity"] is True
+    assert options["connect_args"]["ssl_disabled"] is True
+
+
+def test_legacy_ssl_settings_do_not_enable_tls(monkeypatch):
+    from sqlalchemy import create_engine
+    import pymysql
+
+    monkeypatch.setenv("DATABASE_URL", "mysql+pymysql://admin:password@localhost/taskflow?ssl_ca=missing.pem")
+    monkeypatch.setenv("DB_SSL_CA", "missing.pem")
+    url, options = database_settings()
+    engine = create_engine(url, **options)
+    args, kwargs = engine.dialect.create_connect_args(url)
+    kwargs.update(options["connect_args"])
+    connection = pymysql.connect(*args, **kwargs, defer_connect=True)
+    assert connection.ssl is False
+    connection.close()
+    engine.dispose()

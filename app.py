@@ -1,7 +1,6 @@
 """TaskFlow: a shared task board backed by MySQL on AWS RDS."""
 import os
 from datetime import datetime, timezone
-from pathlib import Path
 
 import click
 from flask import Flask, jsonify, render_template, request
@@ -45,8 +44,8 @@ def database_settings():
             {"charset": url.query.get("charset", "utf8mb4")})
         options["connect_args"] = {
             "connect_timeout": 5, "read_timeout": 10, "write_timeout": 10,
-            "ssl_ca": os.getenv("DB_SSL_CA") or str(Path(__file__).resolve().parent / "certs/global-bundle.pem"),
-            "ssl_verify_cert": True, "ssl_verify_identity": True,
+            # This project is a private kubeadm classroom lab without RDS TLS.
+            "ssl_disabled": True,
         }
     elif url.get_backend_name() != "sqlite":
         raise ValueError("Use mysql+pymysql for RDS, or sqlite for local tests.")

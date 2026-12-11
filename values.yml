@@ -1,4 +1,4 @@
-# Helm settings, not an extra TaskFlow Kubernetes resource.
+# Helm values for the monitoring.md steps. No TaskFlow ServiceMonitor is needed.
 prometheus:
   prometheusSpec:
     additionalScrapeConfigs:
