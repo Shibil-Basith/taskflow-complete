@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#142920">
+  <title>TaskFlow — Make room for progress</title>
+  <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="/" aria-label="TaskFlow home"><span class="brand-mark">↗</span> taskflow<span class="brand-dot">.</span></a>
+    <div class="workspace-label">YOUR WORKSPACE</div>
+    <div class="nav-active"><span aria-hidden="true">▦</span> My tasks <span id="nav-count">0</span></div>
+    <div class="sidebar-note"><span class="note-icon">✳</span><h3>A little progress, every day.</h3><p>Big ideas start with small tasks. Give your next step a place to live.</p></div>
+    <div class="workspace-footer"><span class="avatar">TF</span><div><strong>Project workspace</strong><small>A shared space for your team</small></div></div>
+  </aside>
+  <main>
+    <header class="topbar"><span>Workspace <span class="slash">/</span> <strong>My tasks</strong></span><span class="status" id="connection-status" role="status">Connecting…</span></header>
+    <div class="content">
+      <section class="page-heading"><div><p class="eyebrow">A CLEAR SPACE. A FRESH START.</p><h1>Make room for progress<span>.</span></h1><p>Capture your ideas. Take the next step. Keep things moving.</p></div><span class="today" id="today"></span></section>
+      <section class="stats" aria-label="Task summary">
+        <article class="stat"><span class="stat-icon total-icon">▤</span><div><p>Total tasks</p><strong id="total-count">0</strong></div><small>The big picture</small></article>
+        <article class="stat"><span class="stat-icon active-icon">◷</span><div><p>In progress</p><strong id="active-count">0</strong></div><small>One step at a time</small></article>
+        <article class="stat"><span class="stat-icon done-icon">✓</span><div><p>Completed</p><strong id="done-count">0</strong></div><small>Look how far you've come</small></article>
+      </section>
+      <section class="task-panel" aria-labelledby="tasks-heading">
+        <div class="panel-title"><div><h2 id="tasks-heading">Your tasks</h2><p>A small plan for your next big thing.</p></div><button id="refresh" class="quiet-button" type="button">↻ <span>Refresh</span></button></div>
+        <form id="add-form" class="add-form"><label class="sr-only" for="new-task">New task title</label><span aria-hidden="true" class="plus">＋</span><input id="new-task" name="title" placeholder="What do you want to work on?" maxlength="200" required autocomplete="off"><button class="primary-button" type="submit" id="add-button">Add task <span aria-hidden="true">↗</span></button></form>
+        <div class="task-toolbar"><div class="tabs" role="group" aria-label="Filter tasks"><button type="button" data-filter="all" class="selected" aria-pressed="true">All tasks <span id="all-badge">0</span></button><button type="button" data-filter="active" aria-pressed="false">In progress</button><button type="button" data-filter="completed" aria-pressed="false">Completed</button></div><label class="search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Search tasks" aria-label="Search tasks" maxlength="200"></label></div>
+        <div id="error-banner" class="error-banner" role="alert" hidden></div>
+        <div id="loading" class="empty-state" role="status">Loading your workspace…</div>
+        <ul class="task-list" id="task-list" aria-label="Tasks"></ul>
+        <div id="empty-state" class="empty-state" hidden><span class="empty-icon" aria-hidden="true">✳</span><h3 id="empty-title">Your next idea starts here</h3><p id="empty-description">Add your first task above. Small steps add up.</p></div>
+        <div class="panel-footer"><span id="shown-count">0 tasks</span><span>Small steps. Real progress.</span></div>
+      </section>
+      <section class="progress-note"><span aria-hidden="true">✦</span><div><strong id="progress-heading">You've got this.</strong><p id="progress-description">Every finished task is a step forward.</p></div><div class="progress-track" role="progressbar" aria-label="Tasks completed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="progress-fill"></div></div><span id="progress-percent">0%</span></section>
+      <footer class="page-footer"><span>taskflow — a little more clarity.</span><span>Built for getting things done.</span></footer>
+    </div>
+  </main>
+  <dialog id="edit-dialog"><form id="edit-form"><div class="dialog-heading"><h2>Edit task</h2><button type="button" id="close-edit" class="icon-button" aria-label="Close edit dialog">×</button></div><label for="edit-title">Task title</label><input id="edit-title" maxlength="200" required><p id="edit-error" class="form-error" role="alert"></p><div class="dialog-actions"><button id="cancel-edit" class="quiet-button" type="button">Cancel</button><button class="primary-button" id="save-edit" type="submit">Save changes</button></div></form></dialog>
+  <dialog id="delete-dialog"><form id="delete-form"><h2>Delete this task?</h2><p id="delete-title" class="delete-title"></p><p>This will remove the task for everyone in this workspace.</p><p id="delete-error" class="form-error" role="alert"></p><div class="dialog-actions"><button id="cancel-delete" class="quiet-button" type="button">Keep task</button><button id="confirm-delete" class="danger-button" type="submit">Delete task</button></div></form></dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>
