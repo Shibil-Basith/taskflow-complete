@@ -36,7 +36,7 @@ def database_settings():
     """URL.create handles passwords containing @, /, #, or other symbols."""
     supplied = os.getenv("DATABASE_URL")
     url = make_url(supplied) if supplied else URL.create(
-        "mysql+pymysql", username=os.getenv("DB_USER", "taskflow"),
+        "mysql+pymysql", username=os.getenv("DB_USER", "admin"),
         password=os.getenv("DB_PASSWORD", ""), host=os.getenv("DB_HOST", "localhost"),
         port=int(os.getenv("DB_PORT", "3306")), database=os.getenv("DB_NAME", "taskflow"))
     options = {"pool_pre_ping": True, "pool_recycle": 300}

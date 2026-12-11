@@ -54,7 +54,7 @@ The node-to-node rule covers the pod network, kubelet, and control-plane ports i
 Do not open the RDS port or Kubernetes API to everyone.
 GitHub lists its current webhook ranges in the `hooks` field of [this API](https://api.github.com/meta).
 
-The sample app user is `taskflow`, with password `PasswordOfRDS123`.
+The app uses your existing RDS master user `admin`, with password `PasswordOfRDS123`.
 This password is public and is only for a disposable private class lab.
 TaskFlow has no login. Do not use the sample setup for real public data.
 
@@ -155,11 +155,12 @@ A failed build can leave a gap. Do not reset the job counter or reuse an old tag
 In the AWS console, open RDS and create a **MySQL** database instance.
 Use the same VPC as your EC2 machines. Keep Public access set to **No**.
 Use master username `admin` and master password `PasswordOfRDS123` for this disposable class lab.
-If you already chose a different master username, use that name in the login command below.
+Use the same username and password in `secret.yml` and the commands below.
 Allow port 3306 from the tools EC2 and cluster node security groups.
 Wait until the instance is Available, then copy its endpoint.
 
-The app uses a separate MySQL user named `taskflow`.
+No new MySQL user is needed for this class setup. The app connects as `admin`.
+For a real service, AWS recommends using a separate user with only the needed permissions. See the [AWS account guide](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.MasterAccounts.html).
 The bundled `certs/global-bundle.pem` is the public AWS RDS CA file.
 The app checks the RDS certificate and hostname. See the [AWS MySQL TLS guide](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html).
 
@@ -175,21 +176,18 @@ Enter `PasswordOfRDS123` when asked. Inside MySQL, run these commands:
 
 ```sql
 CREATE DATABASE IF NOT EXISTS taskflow CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE USER IF NOT EXISTS 'taskflow'@'%' IDENTIFIED BY 'PasswordOfRDS123';
-ALTER USER 'taskflow'@'%' IDENTIFIED BY 'PasswordOfRDS123';
-GRANT ALL PRIVILEGES ON taskflow.* TO 'taskflow'@'%';
 exit;
 ```
 
-From the app folder, create the task table using the app user:
+From the app folder, create the task table using `admin`:
 
 ```bash
 unset DATABASE_URL
 export DB_HOST="$RDS_HOST" DB_PORT=3306 DB_NAME=taskflow
-export DB_USER=taskflow DB_PASSWORD='PasswordOfRDS123'
+export DB_USER=admin DB_PASSWORD='PasswordOfRDS123'
 export DB_SSL_CA="$PWD/certs/global-bundle.pem"
 .venv/bin/python -m flask --app app init-db
-mysql --host="$RDS_HOST" --port=3306 --user=taskflow --password \
+mysql --host="$RDS_HOST" --port=3306 --user=admin --password \
   --ssl-mode=VERIFY_IDENTITY --ssl-ca="$DB_SSL_CA" taskflow -e 'SHOW TABLES;'
 ```
 
@@ -201,8 +199,17 @@ Separate `DB_*` values are simpler and handle password symbols safely.
 
 In the **GitOps repository**, edit `configmap.yml` and set the real `DB_HOST`.
 Keep `DB_NAME: "taskflow"`, `DB_PORT: "3306"`, and `DB_SSL_CA: "/app/certs/global-bundle.pem"`.
-The supplied `secret.yml` already has `DB_USER: "taskflow"` and `DB_PASSWORD: "PasswordOfRDS123"`.
-They must match the user you just created.
+The supplied `secret.yml` already has `DB_USER: "admin"` and `DB_PASSWORD: "PasswordOfRDS123"`.
+They must match your existing RDS master login. The database name is still `taskflow`.
+
+If the app is already running, let Argo CD sync the updated Secret, then restart the pods to load the new username:
+
+```bash
+kubectl rollout restart deployment/taskflow -n taskflow
+kubectl rollout status deployment/taskflow -n taskflow
+```
+
+For a first deployment, continue with the steps below.
 
 Commit and push the GitOps image and endpoint changes:
 
@@ -518,7 +525,7 @@ and add an HTTPS 443 listener with that certificate. You can then redirect HTTP 
 | --- | --- |
 | RDS connection fails | Private endpoint, DB user, password, security groups, and VPC route |
 | Node is NotReady | Flannel, containerd, swap, and node-to-node network access |
-| Pod is stuck in init-db | RDS access and the taskflow user's table creation permission |
+| Pod is stuck in init-db | RDS access, the admin login, and the taskflow database |
 | ImagePullBackOff | The Docker Hub username and tag exist and the image is public |
 | Jenkins cannot push GitOps | Token Contents permission, credential ID, and branch rules |
 | NGINX gives 404 | Ingress class nginx and the Ingress route |

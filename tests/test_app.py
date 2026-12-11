@@ -111,10 +111,12 @@ def test_init_is_idempotent_and_data_survives_new_app(tmp_path, monkeypatch):
 
 def test_rds_password_and_ssl(monkeypatch):
     monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("DB_USER", raising=False)
     monkeypatch.setenv("DB_PASSWORD", "a@b/c:#%?")
     monkeypatch.setenv("DB_SSL_CA", "/certs/global-bundle.pem")
     url, options = database_settings()
     assert url.password == "a@b/c:#%?"
+    assert url.username == "admin"
     assert url.drivername == "mysql+pymysql"
     assert url.port == 3306
     assert url.query["charset"] == "utf8mb4"
