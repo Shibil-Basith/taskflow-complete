@@ -54,7 +54,7 @@ The node-to-node rule covers the pod network, kubelet, and control-plane ports i
 Do not open the RDS port or Kubernetes API to everyone.
 GitHub lists its current webhook ranges in the `hooks` field of [this API](https://api.github.com/meta).
 
-The sample app user is `taskflow`, with password `Password@123`.
+The sample app user is `taskflow`, with password `Password123`.
 This password is public and is only for a disposable private class lab.
 TaskFlow has no login. Do not use the sample setup for real public data.
 
@@ -154,11 +154,11 @@ A failed build can leave a gap. Do not reset the job counter or reuse an old tag
 
 In the AWS console, open RDS and create a **PostgreSQL** database instance.
 Use the same VPC as your EC2 machines. Keep Public access set to **No**.
-Use master username `postgres` and choose your own master password.
+Use master username `postgres` and master password `Password123` for this disposable class lab.
 Allow port 5432 from the tools EC2 and cluster node security groups.
 Wait until the instance is Available, then copy its endpoint.
 
-RDS does not allow `@` in its master password. `Password@123` is for a separate PostgreSQL app user.
+`Password123` works with the RDS PostgreSQL password rules. The app uses a separate user named `taskflow`.
 See the [RDS password rules](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_CreateDBInstance.Settings.html).
 
 On the **tools EC2**:
@@ -171,7 +171,7 @@ psql "host=$RDS_HOST port=5432 dbname=postgres user=postgres sslmode=require" -W
 Enter the RDS master password. Inside `psql`, run these commands once on the new database:
 
 ```sql
-CREATE USER taskflow WITH LOGIN PASSWORD 'Password@123';
+CREATE USER taskflow WITH LOGIN PASSWORD 'Password123';
 GRANT taskflow TO postgres;
 CREATE DATABASE taskflow OWNER taskflow;
 \q
@@ -182,7 +182,7 @@ From the app folder, create the task table using the app user:
 ```bash
 unset DATABASE_URL
 export DB_HOST="$RDS_HOST" DB_PORT=5432 DB_NAME=taskflow
-export DB_USER=taskflow DB_PASSWORD='Password@123' DB_SSLMODE=require
+export DB_USER=taskflow DB_PASSWORD='Password123' DB_SSLMODE=require
 .venv/bin/python -m flask --app app init-db
 psql "host=$RDS_HOST port=5432 dbname=taskflow user=taskflow sslmode=require" -W -c '\dt'
 ```
@@ -192,7 +192,7 @@ The database starts empty. Add real tasks from the app page after deployment.
 
 In the **GitOps repository**, edit `configmap.yml` and set the real `DB_HOST`.
 Keep `DB_NAME: "taskflow"`, `DB_PORT: "5432"`, and `DB_SSLMODE: "require"`.
-The supplied `secret.yml` already has `DB_USER: "taskflow"` and `DB_PASSWORD: "Password@123"`.
+The supplied `secret.yml` already has `DB_USER: "taskflow"` and `DB_PASSWORD: "Password123"`.
 They must match the user you just created.
 
 Commit and push the GitOps image and endpoint changes:
@@ -508,7 +508,6 @@ and add an HTTPS 443 listener with that certificate. You can then redirect HTTP 
 | Problem | Check |
 | --- | --- |
 | RDS connection fails | Private endpoint, DB user, password, security groups, and VPC route |
-| RDS master password rejects @ | Use a different master password; create the app user with SQL in step 3 |
 | Node is NotReady | Flannel, containerd, swap, and node-to-node network access |
 | Pod is stuck in init-db | RDS access and the taskflow user's table creation permission |
 | ImagePullBackOff | The Docker Hub username and tag exist and the image is public |
