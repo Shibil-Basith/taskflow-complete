@@ -1,9 +1,11 @@
 pipeline {
     agent any
-    options { timestamps(); disableConcurrentBuilds() }
+    options { timestamps(); disableConcurrentBuilds(); skipDefaultCheckout(true) }
 
     environment {
-        DOCKER_IMAGE = "shibilbasith11/taskflow"
+        // Students: change these values for your own two repositories and Docker Hub account.
+        DOCKERHUB_USERNAME = "shibilbasith11"
+        IMAGE_NAME = "taskflow"
         GITOPS_REPO_URL = "https://github.com/Shibil-Basith/student-app-gitops.git"
         GITOPS_BRANCH = "main"
         DOCKERHUB_CREDENTIALS_ID = "dockerhub-creds"
@@ -16,9 +18,8 @@ pipeline {
             steps {
                 checkout scm
                 script {
-                    env.GIT_SHORT_SHA = sh(script: 'git rev-parse --short=7 HEAD', returnStdout: true).trim()
-                    env.IMAGE_TAG = "${env.BUILD_NUMBER}-${env.GIT_SHORT_SHA}"
-                    env.FULL_IMAGE = "${env.DOCKER_IMAGE}:${env.IMAGE_TAG}"
+                    env.IMAGE_TAG = "v${env.BUILD_NUMBER}"
+                    env.FULL_IMAGE = "${env.DOCKERHUB_USERNAME}/${env.IMAGE_NAME}:${env.IMAGE_TAG}"
                 }
             }
         }
@@ -42,6 +43,9 @@ pipeline {
                     usernameVariable: 'DOCKERHUB_USER', passwordVariable: 'DOCKERHUB_TOKEN')]) {
                     sh '''
                         set +x
+                        set -eu
+                        export DOCKER_CONFIG=$(mktemp -d)
+                        trap 'rm -rf "$DOCKER_CONFIG"' EXIT
                         echo "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USER" --password-stdin
                         docker push "$FULL_IMAGE"
                         docker logout
@@ -70,11 +74,12 @@ ASKPASS
                         export GIT_ASKPASS="$ASKPASS_FILE" GIT_TERMINAL_PROMPT=0
                         git clone --branch "$GITOPS_BRANCH" "$GITOPS_REPO_URL" gitops-work
                         cd gitops-work
-                        sed -i -E "s#(image: ).*/taskflow:[^[:space:]]+#\\1${FULL_IMAGE}#" base/deployment.yaml
-                        test "$(grep -Fc "image: ${FULL_IMAGE}" base/deployment.yaml)" -eq 2
+                        test "$(grep -Ec '^[[:space:]]*image:' deployment.yml)" -eq 2
+                        sed -i -E "s#^([[:space:]]*image:)[[:space:]]*.*#\\1 ${FULL_IMAGE}#" deployment.yml
+                        test "$(grep -Fc "image: ${FULL_IMAGE}" deployment.yml)" -eq 2
                         git config user.name "jenkins-bot"
                         git config user.email "jenkins-bot@example.invalid"
-                        git add base/deployment.yaml
+                        git add deployment.yml
                         if ! git diff --cached --quiet; then
                             git commit -m "Deploy taskflow ${IMAGE_TAG}"
                             git push origin "$GITOPS_BRANCH"

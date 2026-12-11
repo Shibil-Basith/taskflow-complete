@@ -1,3 +1,0 @@
-ea144fd07db986f90608d6c30cb4d690ff82c4e399fd8dd134fc29432fd26aea  taskflow-app.zip
-091ca09469ab472e8ae488b9e9dc92caeee5cf501a17732cdc8422cb8c94e73a  taskflow-complete.zip
-adf4c95f4e7673f37d9a80779072f9d3a3649d34230c8e4bc9f65a3a6b0e8e99  taskflow-gitops.zip
