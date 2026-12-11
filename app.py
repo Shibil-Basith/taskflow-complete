@@ -1,6 +1,7 @@
-"""TaskFlow: a shared task board backed by PostgreSQL on AWS RDS."""
+"""TaskFlow: a shared task board backed by MySQL on AWS RDS."""
 import os
 from datetime import datetime, timezone
+from pathlib import Path
 
 import click
 from flask import Flask, jsonify, render_template, request
@@ -35,18 +36,45 @@ def database_settings():
     """URL.create handles passwords containing @, /, #, or other symbols."""
     supplied = os.getenv("DATABASE_URL")
     url = make_url(supplied) if supplied else URL.create(
-        "postgresql+psycopg2", username=os.getenv("DB_USER", "taskflow"),
+        "mysql+pymysql", username=os.getenv("DB_USER", "taskflow"),
         password=os.getenv("DB_PASSWORD", ""), host=os.getenv("DB_HOST", "localhost"),
-        port=int(os.getenv("DB_PORT", "5432")), database=os.getenv("DB_NAME", "taskflow"))
+        port=int(os.getenv("DB_PORT", "3306")), database=os.getenv("DB_NAME", "taskflow"))
     options = {"pool_pre_ping": True, "pool_recycle": 300}
-    if url.get_backend_name() == "postgresql":
-        args = {"connect_timeout": 5}
-        if "sslmode" not in url.query:
-            args["sslmode"] = os.getenv("DB_SSLMODE", "require")
-        if os.getenv("DB_SSLROOTCERT") and "sslrootcert" not in url.query:
-            args["sslrootcert"] = os.environ["DB_SSLROOTCERT"]
-        options["connect_args"] = args
+    if url.get_backend_name() == "mysql":
+        url = url.set(drivername="mysql+pymysql").update_query_dict(
+            {"charset": url.query.get("charset", "utf8mb4")})
+        options["connect_args"] = {
+            "connect_timeout": 5, "read_timeout": 10, "write_timeout": 10,
+            "ssl_ca": os.getenv("DB_SSL_CA") or str(Path(__file__).resolve().parent / "certs/global-bundle.pem"),
+            "ssl_verify_cert": True, "ssl_verify_identity": True,
+        }
+    elif url.get_backend_name() != "sqlite":
+        raise ValueError("Use mysql+pymysql for RDS, or sqlite for local tests.")
     return url, options
+
+
+def initialize_database(engine):
+    """MySQL DDL commits implicitly, so use a connection-scoped named lock."""
+    with engine.connect() as connection:
+        locked = False
+        if connection.dialect.name == "mysql":
+            locked = connection.scalar(text("SELECT GET_LOCK(:name, 5)"),
+                                       {"name": "taskflow-init-db"}) == 1
+            if not locked:
+                raise click.ClickException("Database setup is busy. Try again shortly.")
+        try:
+            db.metadata.create_all(bind=connection)
+            connection.commit()
+        finally:
+            if locked:
+                try:
+                    connection.rollback()
+                    connection.execute(text("SELECT RELEASE_LOCK(:name)"), {"name": "taskflow-init-db"})
+                    connection.commit()
+                except SQLAlchemyError:
+                    # Never return a connection holding the lock to the pool.
+                    connection.invalidate()
+                    raise
 
 
 def create_app(test_config=None):
@@ -60,11 +88,8 @@ def create_app(test_config=None):
 
     @app.cli.command("init-db")
     def init_db():
-        """Create the table. The PostgreSQL lock allows concurrent pod starts."""
-        with db.engine.begin() as connection:
-            if connection.dialect.name == "postgresql":
-                connection.execute(text("SELECT pg_advisory_xact_lock(73427519)"))
-            db.metadata.create_all(bind=connection)
+        """Create the table. The MySQL lock allows concurrent pod starts."""
+        initialize_database(db.engine)
         click.echo("TaskFlow database is ready.")
 
     @app.before_request

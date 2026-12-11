@@ -1,7 +1,7 @@
 # TaskFlow student project
 
 TaskFlow is a small task app. You can add, edit, complete, search, and delete tasks.
-The app uses Flask. It saves tasks in AWS RDS PostgreSQL.
+The app uses Flask. It saves tasks in AWS RDS MySQL.
 
 Follow this one guide from start to finish. It uses two public repositories:
 
@@ -47,14 +47,14 @@ Set the EC2 security groups as follows:
 | NGINX HTTP, TCP 30080 | Your browser, and GitHub webhook IP ranges for step 8 |
 | NGINX HTTPS, TCP 30443 | Only if you set up HTTPS |
 | Jenkins, TCP 8080 | Your IP and GitHub webhook IP ranges |
-| RDS PostgreSQL, TCP 5432 | Tools EC2 security group and cluster node security group |
+| RDS MySQL, TCP 3306 | Tools EC2 security group and cluster node security group |
 
 The nodes also need outbound internet access to pull images and packages.
 The node-to-node rule covers the pod network, kubelet, and control-plane ports in this lab.
 Do not open the RDS port or Kubernetes API to everyone.
 GitHub lists its current webhook ranges in the `hooks` field of [this API](https://api.github.com/meta).
 
-The sample app user is `taskflow`, with password `Password123`.
+The sample app user is `taskflow`, with password `PasswordOfRDS123`.
 This password is public and is only for a disposable private class lab.
 TaskFlow has no login. Do not use the sample setup for real public data.
 
@@ -69,7 +69,7 @@ Run these commands on the **tools EC2**. Replace both GitHub URLs with your own 
 
 ```bash
 sudo apt-get update
-sudo apt-get install -y git docker.io python3-venv postgresql-client
+sudo apt-get install -y git docker.io python3-venv mysql-client
 sudo systemctl enable --now docker
 git clone https://github.com/Shibil-Basith/taskflow-complete.git taskflow-app
 git clone https://github.com/Shibil-Basith/student-app-gitops.git student-app-gitops
@@ -152,47 +152,56 @@ A failed build can leave a gap. Do not reset the job counter or reuse an old tag
 
 ## Step 3. Create RDS and initialize the app database
 
-In the AWS console, open RDS and create a **PostgreSQL** database instance.
+In the AWS console, open RDS and create a **MySQL** database instance.
 Use the same VPC as your EC2 machines. Keep Public access set to **No**.
-Use master username `postgres` and master password `Password123` for this disposable class lab.
-Allow port 5432 from the tools EC2 and cluster node security groups.
+Use master username `admin` and master password `PasswordOfRDS123` for this disposable class lab.
+If you already chose a different master username, use that name in the login command below.
+Allow port 3306 from the tools EC2 and cluster node security groups.
 Wait until the instance is Available, then copy its endpoint.
 
-`Password123` works with the RDS PostgreSQL password rules. The app uses a separate user named `taskflow`.
-See the [RDS password rules](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_CreateDBInstance.Settings.html).
+The app uses a separate MySQL user named `taskflow`.
+The bundled `certs/global-bundle.pem` is the public AWS RDS CA file.
+The app checks the RDS certificate and hostname. See the [AWS MySQL TLS guide](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html).
 
 On the **tools EC2**:
 
 ```bash
 export RDS_HOST='YOUR_RDS_ENDPOINT'
-psql "host=$RDS_HOST port=5432 dbname=postgres user=postgres sslmode=require" -W
+mysql --host="$RDS_HOST" --port=3306 --user=admin --password \
+  --ssl-mode=VERIFY_IDENTITY --ssl-ca="$PWD/certs/global-bundle.pem"
 ```
 
-Enter the RDS master password. Inside `psql`, run these commands once on the new database:
+Enter `PasswordOfRDS123` when asked. Inside MySQL, run these commands:
 
 ```sql
-CREATE USER taskflow WITH LOGIN PASSWORD 'Password123';
-GRANT taskflow TO postgres;
-CREATE DATABASE taskflow OWNER taskflow;
-\q
+CREATE DATABASE IF NOT EXISTS taskflow CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER IF NOT EXISTS 'taskflow'@'%' IDENTIFIED BY 'PasswordOfRDS123';
+ALTER USER 'taskflow'@'%' IDENTIFIED BY 'PasswordOfRDS123';
+GRANT ALL PRIVILEGES ON taskflow.* TO 'taskflow'@'%';
+exit;
 ```
 
 From the app folder, create the task table using the app user:
 
 ```bash
 unset DATABASE_URL
-export DB_HOST="$RDS_HOST" DB_PORT=5432 DB_NAME=taskflow
-export DB_USER=taskflow DB_PASSWORD='Password123' DB_SSLMODE=require
+export DB_HOST="$RDS_HOST" DB_PORT=3306 DB_NAME=taskflow
+export DB_USER=taskflow DB_PASSWORD='PasswordOfRDS123'
+export DB_SSL_CA="$PWD/certs/global-bundle.pem"
 .venv/bin/python -m flask --app app init-db
-psql "host=$RDS_HOST port=5432 dbname=taskflow user=taskflow sslmode=require" -W -c '\dt'
+mysql --host="$RDS_HOST" --port=3306 --user=taskflow --password \
+  --ssl-mode=VERIFY_IDENTITY --ssl-ca="$DB_SSL_CA" taskflow -e 'SHOW TABLES;'
 ```
 
 You should see the `task` table. The `init-db` command can be run again safely.
 The database starts empty. Add real tasks from the app page after deployment.
+This MySQL setup does not copy data from a database using a different engine.
+If you use `DATABASE_URL`, its format is `mysql+pymysql://USER:PASSWORD@HOST:3306/taskflow?charset=utf8mb4`.
+Separate `DB_*` values are simpler and handle password symbols safely.
 
 In the **GitOps repository**, edit `configmap.yml` and set the real `DB_HOST`.
-Keep `DB_NAME: "taskflow"`, `DB_PORT: "5432"`, and `DB_SSLMODE: "require"`.
-The supplied `secret.yml` already has `DB_USER: "taskflow"` and `DB_PASSWORD: "Password123"`.
+Keep `DB_NAME: "taskflow"`, `DB_PORT: "3306"`, and `DB_SSL_CA: "/app/certs/global-bundle.pem"`.
+The supplied `secret.yml` already has `DB_USER: "taskflow"` and `DB_PASSWORD: "PasswordOfRDS123"`.
 They must match the user you just created.
 
 Commit and push the GitOps image and endpoint changes:
@@ -525,6 +534,7 @@ kubectl get events -n taskflow --sort-by=.lastTimestamp
 ```
 
 The app has 20 passing local backend tests. Its desktop and phone pages were also checked in a real browser.
+MySQL 8.0 was also tested locally with task changes, Unicode, saved data, concurrent table setup, and verified TLS.
 The install scripts, YAML, Helm values, and Jenkins image edits are checked locally.
 Live EC2, RDS, Jenkins, SonarQube, and cluster installation must still be tested in your AWS class environment.
 No AWS resources are created just by downloading this project.

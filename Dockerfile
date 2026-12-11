@@ -7,6 +7,7 @@ RUN pip install --no-cache-dir --upgrade pip && pip install --no-cache-dir -r re
 COPY app.py .
 COPY templates/ templates/
 COPY static/ static/
+COPY certs/ certs/
 
 FROM base AS test
 COPY requirements-dev.txt .

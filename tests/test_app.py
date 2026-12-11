@@ -112,17 +112,22 @@ def test_init_is_idempotent_and_data_survives_new_app(tmp_path, monkeypatch):
 def test_rds_password_and_ssl(monkeypatch):
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.setenv("DB_PASSWORD", "a@b/c:#%?")
-    monkeypatch.setenv("DB_SSLMODE", "verify-full")
-    monkeypatch.setenv("DB_SSLROOTCERT", "/certs/global-bundle.pem")
+    monkeypatch.setenv("DB_SSL_CA", "/certs/global-bundle.pem")
     url, options = database_settings()
     assert url.password == "a@b/c:#%?"
-    assert options["connect_args"]["sslmode"] == "verify-full"
-    assert options["connect_args"]["sslrootcert"] == "/certs/global-bundle.pem"
+    assert url.drivername == "mysql+pymysql"
+    assert url.port == 3306
+    assert url.query["charset"] == "utf8mb4"
+    assert options["connect_args"]["ssl_verify_cert"] is True
+    assert options["connect_args"]["ssl_verify_identity"] is True
+    assert options["connect_args"]["ssl_ca"] == "/certs/global-bundle.pem"
 
 
 def test_database_url_takes_priority(monkeypatch):
-    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg2://test:password@db:5432/tasks?sslmode=verify-full")
+    monkeypatch.setenv("DATABASE_URL", "mysql+pymysql://test:password@db:3307/tasks")
     monkeypatch.setenv("DB_HOST", "ignored")
     url, options = database_settings()
     assert url.host == "db"
-    assert "sslmode" not in options["connect_args"]
+    assert url.port == 3307
+    assert url.database == "tasks"
+    assert options["connect_args"]["ssl_verify_identity"] is True
